@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Checkers: Fixed Drag Size</title>
+    <title>Checkers: Star Edition</title>
     <style>
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -102,7 +102,6 @@
             position: fixed; 
             z-index: 9999;
             pointer-events: none; 
-            /* Removed scale so it stays exactly the same size */
             box-shadow: 0 10px 20px rgba(0,0,0,0.5);
         }
 
@@ -116,14 +115,16 @@
             border: 0.5vmin solid #000;
         }
 
+        /* --- CHANGED: King Icon to Star --- */
         .king::after {
-            content: '♔';
+            content: '★'; /* Star Character */
             font-size: 5vmin;
-            color: gold;
+            color: #ffd700; /* Gold */
             position: absolute;
             top: 50%;
             left: 50%;
-            transform: translate(-50%, -55%);
+            transform: translate(-50%, -52%); /* Slight centering tweak for star */
+            text-shadow: 0 1px 2px rgba(0,0,0,0.5);
         }
     </style>
 </head>
@@ -211,18 +212,15 @@
             dragElement = e.target;
             startCoords = { row, col };
             
-            // 1. Get the CURRENT size in pixels before we change anything
+            // 1. Lock size
             const rect = dragElement.getBoundingClientRect();
-            const size = rect.width; // Assume square pieces
+            const size = rect.width; 
 
-            // 2. Lock that size to the inline style so it persists when 'fixed'
             dragElement.style.width = size + 'px';
             dragElement.style.height = size + 'px';
 
-            // 3. Add dragging class
+            // 2. Add class and Position
             dragElement.classList.add('dragging');
-            
-            // 4. Center on pointer
             updateDragPosition(e.clientX, e.clientY);
 
             document.addEventListener('pointermove', onPointerMove);
@@ -236,7 +234,6 @@
         }
 
         function updateDragPosition(x, y) {
-            // Because we set explicit width/height in startDrag, offsetWidth is stable now
             const width = dragElement.offsetWidth;
             const height = dragElement.offsetHeight;
             
@@ -253,10 +250,10 @@
             const piece = dragElement;
             const startPos = startCoords;
             
-            // Check drop target
-            piece.style.display = 'none'; // Hide to peek below
+            // Check drop
+            piece.style.display = 'none'; 
             const dropTarget = document.elementFromPoint(e.clientX, e.clientY);
-            piece.style.display = ''; // Show back
+            piece.style.display = ''; 
 
             let validDrop = false;
             
@@ -272,14 +269,12 @@
 
             // Cleanup
             if (!validDrop) {
-                // If the move failed, we must clear the manual styles we set
-                // so it goes back to being "80%" of the cell
                 piece.classList.remove('dragging');
                 piece.style.position = '';
                 piece.style.left = '';
                 piece.style.top = '';
-                piece.style.width = '';  // RESET WIDTH
-                piece.style.height = ''; // RESET HEIGHT
+                piece.style.width = ''; 
+                piece.style.height = ''; 
             }
 
             dragElement = null;
