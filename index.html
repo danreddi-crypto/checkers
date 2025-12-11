@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Checkers: Fixed Drag Size</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #2c3e50;
+            color: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        /* --- Controls --- */
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 2vmin;
+        }
+
+        button {
+            padding: 10px 20px;
+            font-size: 1rem;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            color: white;
+            font-weight: bold;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.2);
+            transition: transform 0.1s;
+        }
+
+        button:active { transform: translateY(4px); box-shadow: none; }
+        #btn-new { background-color: #27ae60; } 
+        #btn-reset { background-color: #e67e22; }
+
+        #status {
+            font-size: 4vmin;
+            margin-bottom: 2vmin;
+            padding: 1vmin 3vmin;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            text-align: center;
+            min-width: 50vw;
+        }
+
+        .winner-text {
+            color: #f1c40f !important;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+            animation: popIn 0.5s ease-out;
+        }
+        @keyframes popIn { 0% { transform: scale(0.5); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+
+        /* --- Board --- */
+        .board {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            grid-template-rows: repeat(8, 1fr);
+            width: 80vmin; 
+            height: 80vmin;
+            border: 1vmin solid #5d4037;
+            border-radius: 4px;
+            background-color: #5d4037;
+            position: relative; 
+        }
+
+        .cell {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .white-cell { background-color: #f0d9b5; }
+        .black-cell { background-color: #b58863; }
+        
+        .piece {
+            /* This 80% is relative to the CELL */
+            width: 80%;
+            height: 80%;
+            border-radius: 50%;
+            position: relative;
+            box-shadow: 0 0.5vmin 1vmin rgba(0,0,0,0.3);
+            z-index: 2;
+            cursor: grab;
+            touch-action: none; 
+        }
+        
+        .piece:active { cursor: grabbing; }
+
+        /* Dragging Style */
+        .piece.dragging {
+            position: fixed; 
+            z-index: 9999;
+            pointer-events: none; 
+            /* Removed scale so it stays exactly the same size */
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+        }
+
+        .red-piece {
+            background: radial-gradient(circle at 30% 30%, #ff6b6b, #c0392b);
+            border: 0.5vmin solid #962f25;
+        }
+
+        .black-piece {
+            background: radial-gradient(circle at 30% 30%, #555, #000);
+            border: 0.5vmin solid #000;
+        }
+
+        .king::after {
+            content: '♔';
+            font-size: 5vmin;
+            color: gold;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -55%);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="controls">
+        <button id="btn-new" onclick="initGame()">New Game</button>
+        <button id="btn-reset" onclick="initGame()">Reset Board</button>
+    </div>
+
+    <div id="status">Current Turn: <span style="color: #ff6b6b; font-weight:bold;">Red</span></div>
+    <div id="board" class="board"></div>
+
+    <script>
+        const boardSize = 8;
+        let board = [];
+        let turn = 'red'; 
+        let gameOver = false;
+
+        // Global Drag State
+        let dragElement = null;
+        let startCoords = null; // {row, col}
+        
+        function initGame() {
+            gameOver = false;
+            turn = 'red';
+            dragElement = null;
+            board = [];
+
+            // Initialize board data
+            for (let row = 0; row < boardSize; row++) {
+                const rowData = [];
+                for (let col = 0; col < boardSize; col++) {
+                    if ((row + col) % 2 === 1) {
+                        if (row < 3) rowData.push({ color: 'black', isKing: false });
+                        else if (row > 4) rowData.push({ color: 'red', isKing: false });
+                        else rowData.push(null);
+                    } else {
+                        rowData.push(null);
+                    }
+                }
+                board.push(rowData);
+            }
+            renderBoard();
+        }
+
+        function renderBoard() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+
+            for (let row = 0; row < boardSize; row++) {
+                for (let col = 0; col < boardSize; col++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('cell');
+                    cell.classList.add((row + col) % 2 === 0 ? 'white-cell' : 'black-cell');
+                    cell.dataset.row = row;
+                    cell.dataset.col = col;
+                    
+                    const pieceData = board[row][col];
+                    if (pieceData) {
+                        const piece = document.createElement('div');
+                        piece.classList.add('piece');
+                        piece.classList.add(pieceData.color + '-piece');
+                        if (pieceData.isKing) piece.classList.add('king');
+                        
+                        if (pieceData.color === turn && !gameOver) {
+                            piece.onpointerdown = (e) => startDrag(e, row, col);
+                        } else {
+                            piece.style.cursor = 'default';
+                        }
+                        
+                        cell.appendChild(piece);
+                    }
+                    boardEl.appendChild(cell);
+                }
+            }
+            updateStatus();
+        }
+
+        // --- DRAG LOGIC ---
+
+        function startDrag(e, row, col) {
+            e.preventDefault(); 
+            
+            dragElement = e.target;
+            startCoords = { row, col };
+            
+            // 1. Get the CURRENT size in pixels before we change anything
+            const rect = dragElement.getBoundingClientRect();
+            const size = rect.width; // Assume square pieces
+
+            // 2. Lock that size to the inline style so it persists when 'fixed'
+            dragElement.style.width = size + 'px';
+            dragElement.style.height = size + 'px';
+
+            // 3. Add dragging class
+            dragElement.classList.add('dragging');
+            
+            // 4. Center on pointer
+            updateDragPosition(e.clientX, e.clientY);
+
+            document.addEventListener('pointermove', onPointerMove);
+            document.addEventListener('pointerup', onPointerUp);
+        }
+
+        function onPointerMove(e) {
+            if (!dragElement) return;
+            e.preventDefault();
+            updateDragPosition(e.clientX, e.clientY);
+        }
+
+        function updateDragPosition(x, y) {
+            // Because we set explicit width/height in startDrag, offsetWidth is stable now
+            const width = dragElement.offsetWidth;
+            const height = dragElement.offsetHeight;
+            
+            dragElement.style.left = (x - (width / 2)) + 'px';
+            dragElement.style.top = (y - (height / 2)) + 'px';
+        }
+
+        function onPointerUp(e) {
+            if (!dragElement) return;
+            
+            document.removeEventListener('pointermove', onPointerMove);
+            document.removeEventListener('pointerup', onPointerUp);
+
+            const piece = dragElement;
+            const startPos = startCoords;
+            
+            // Check drop target
+            piece.style.display = 'none'; // Hide to peek below
+            const dropTarget = document.elementFromPoint(e.clientX, e.clientY);
+            piece.style.display = ''; // Show back
+
+            let validDrop = false;
+            
+            if (dropTarget && dropTarget.classList.contains('cell')) {
+                const endRow = parseInt(dropTarget.dataset.row);
+                const endCol = parseInt(dropTarget.dataset.col);
+                
+                if (isValidMove(startPos, { row: endRow, col: endCol })) {
+                    movePiece(startPos, { row: endRow, col: endCol });
+                    validDrop = true;
+                }
+            }
+
+            // Cleanup
+            if (!validDrop) {
+                // If the move failed, we must clear the manual styles we set
+                // so it goes back to being "80%" of the cell
+                piece.classList.remove('dragging');
+                piece.style.position = '';
+                piece.style.left = '';
+                piece.style.top = '';
+                piece.style.width = '';  // RESET WIDTH
+                piece.style.height = ''; // RESET HEIGHT
+            }
+
+            dragElement = null;
+            startCoords = null;
+        }
+
+        // --- GAME LOGIC ---
+
+        function isValidMove(start, end) {
+            if (end.row < 0 || end.row >= boardSize || end.col < 0 || end.col >= boardSize) return false;
+            const piece = board[start.row][start.col];
+            if (!piece) return false;
+
+            const dy = end.row - start.row;
+            const dx = end.col - start.col;
+            const isKing = piece.isKing;
+            const direction = piece.color === 'red' ? -1 : 1;
+
+            if (Math.abs(dx) === 1) {
+                if (board[end.row][end.col] === null) {
+                    if (dy === direction || (isKing && Math.abs(dy) === 1)) {
+                        return true;
+                    }
+                }
+            }
+            if (Math.abs(dx) === 2) {
+                if (board[end.row][end.col] === null) {
+                    if (dy === direction * 2 || (isKing && Math.abs(dy) === 2)) {
+                        const midRow = (start.row + end.row) / 2;
+                        const midCol = (start.col + end.col) / 2;
+                        const midPiece = board[midRow][midCol];
+                        if (midPiece && midPiece.color !== piece.color) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        function movePiece(start, end) {
+            const piece = board[start.row][start.col];
+            board[end.row][end.col] = piece;
+            board[start.row][start.col] = null;
+
+            if (Math.abs(end.row - start.row) === 2) {
+                const midRow = (start.row + end.row) / 2;
+                const midCol = (start.col + end.col) / 2;
+                board[midRow][midCol] = null;
+            }
+
+            if (piece.color === 'red' && end.row === 0) piece.isKing = true;
+            if (piece.color === 'black' && end.row === 7) piece.isKing = true;
+
+            turn = turn === 'red' ? 'black' : 'red';
+            checkWin();
+            renderBoard(); 
+        }
+
+        function checkWin() {
+            let redCount = 0;
+            let blackCount = 0;
+            for (let r = 0; r < boardSize; r++) {
+                for (let c = 0; c < boardSize; c++) {
+                    if (board[r][c]) {
+                        if (board[r][c].color === 'red') redCount++;
+                        if (board[r][c].color === 'black') blackCount++;
+                    }
+                }
+            }
+            if (redCount === 0) endGame('black');
+            else if (blackCount === 0) endGame('red');
+        }
+
+        function endGame(winnerColor) {
+            gameOver = true;
+            turn = winnerColor; 
+            const winnerName = winnerColor.charAt(0).toUpperCase() + winnerColor.slice(1);
+            setTimeout(() => {
+                const statusEl = document.getElementById('status');
+                statusEl.innerHTML = `<span class="winner-text">Well Done! ${winnerName} Wins!</span>`;
+            }, 50);
+        }
+
+        function updateStatus() {
+            if (gameOver) return;
+            const statusEl = document.getElementById('status');
+            const color = turn === 'red' ? '#ff6b6b' : '#aaa';
+            const name = turn.charAt(0).toUpperCase() + turn.slice(1);
+            statusEl.innerHTML = `Current Turn: <span style="color: ${color}; font-weight:bold;">${name}</span>`;
+        }
+
+        initGame();
+    </script>
+</body>
+</html>
